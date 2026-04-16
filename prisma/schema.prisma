@@ -1,0 +1,185 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Auth.js Models ───────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  accounts      Account[]
+  sessions      Session[]
+
+  memberships       WgMember[]
+  taskCompletions   TaskCompletion[]
+  pushSubscriptions PushSubscription[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── App Models ───────────────────────────────────────────────
+
+model Wg {
+  id          String @id @default(cuid())
+  name        String
+  inviteCode  String @unique @default(cuid())
+  createdById String
+
+  members   WgMember[]
+  tasks     Task[]
+  schedules Schedule[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model WgMember {
+  id     String     @id @default(cuid())
+  userId String
+  wgId   String
+  role   MemberRole @default(MEMBER)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wg   Wg   @relation(fields: [wgId], references: [id], onDelete: Cascade)
+
+  assignments TaskAssignment[]
+
+  joinedAt DateTime @default(now())
+
+  @@unique([userId, wgId])
+}
+
+enum MemberRole {
+  ADMIN
+  MEMBER
+}
+
+model Task {
+  id          String  @id @default(cuid())
+  wgId        String
+  name        String
+  description String?
+  icon        String?
+  isActive    Boolean @default(true)
+
+  wg          Wg              @relation(fields: [wgId], references: [id], onDelete: Cascade)
+  schedule    Schedule?
+  assignments TaskAssignment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Schedule {
+  id            String            @id @default(cuid())
+  taskId        String            @unique
+  wgId          String
+  frequency     ScheduleFrequency
+  rotationOrder String[]
+  currentIndex  Int               @default(0)
+  anchorDate    DateTime
+  startDay      Int               @default(1)
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  wg   Wg   @relation(fields: [wgId], references: [id], onDelete: Cascade)
+}
+
+enum ScheduleFrequency {
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+}
+
+model TaskAssignment {
+  id          String           @id @default(cuid())
+  taskId      String
+  memberId    String
+  periodStart DateTime
+  periodEnd   DateTime
+  status      AssignmentStatus @default(PENDING)
+
+  task   Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  member WgMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  completion TaskCompletion?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([taskId, periodStart])
+  @@index([memberId, status])
+}
+
+enum AssignmentStatus {
+  PENDING
+  COMPLETED
+  OVERDUE
+  SKIPPED
+}
+
+model TaskCompletion {
+  id           String   @id @default(cuid())
+  assignmentId String   @unique
+  userId       String
+  note         String?
+  completedAt  DateTime @default(now())
+
+  assignment TaskAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PushSubscription {
+  id       String @id @default(cuid())
+  userId   String
+  endpoint String @unique
+  p256dh   String
+  auth     String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+}
